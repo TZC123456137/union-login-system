@@ -1,0 +1,13 @@
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+SQLAlchemy==2.1.9
+PyMySQL==1.2.4
+cryptography==50.0.2
+bcrypt==5.0.0
+PyJWT==2.15.1
+redis==8.2.0
+
+# 测试
+pytest==9.2.0
+httpx==0.29.0
+fakeredis[lua]==2.41.0

@@ -1,0 +1,15 @@
+.venv/
+.mysql/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+test_app.db
+admin.jar
+alice.jar
+
+# 编辑器与临时文件
+.idea/
+.vscode/
+*.log
+.env

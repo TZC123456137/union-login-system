@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>联合登录系统 · 登录与审计</title>
+<style>
+  :root {
+    --bg: #eef2f9;
+    --card: #ffffff;
+    --ink: #182233;
+    --muted: #6b7789;
+    --line: #e2e8f2;
+    --brand: #2f6fed;
+    --brand-dark: #2156c8;
+    --ok: #158a5a;
+    --ok-bg: #e7f8f0;
+    --bad: #c93c3c;
+    --bad-bg: #fdecec;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --shadow: 0 10px 30px rgba(24, 34, 51, .07);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(1200px 600px at 10% -10%, #dfe9ff 0, transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, #e6f6ef 0, transparent 55%),
+                var(--bg);
+    color: var(--ink);
+    font: 15px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    padding: 28px 20px 40px;
+  }
+
+  header {
+    max-width: 1180px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  header h1 {
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: .5px;
+  }
+
+  .status {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #c9cfda;
+    display: inline-block;
+  }
+
+  .dot.ok { background: #2bbd7e; box-shadow: 0 0 0 3px rgba(43, 189, 126, .18); }
+  .dot.bad { background: #e05656; box-shadow: 0 0 0 3px rgba(224, 86, 86, .16); }
+
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: grid;
+    gap: 20px;
+    grid-template-columns: 360px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  @media (max-width: 940px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* 登录页：单列居中 */
+  main.login-mode {
+    grid-template-columns: minmax(0, 400px);
+    justify-content: center;
+    align-content: center;
+    min-height: calc(100vh - 200px);
+  }
+
+  /* 普通用户个人中心：单列居中 */
+  main.user-mode {
+    grid-template-columns: minmax(0, 520px);
+    justify-content: center;
+    align-content: center;
+    min-height: calc(100vh - 200px);
+  }
+
+  #me-card { text-align: center; }
+  #me-card .hint { margin: 0; color: var(--ink); font-size: 16px; }
+
+  /* 页面态兜底：登录页绝不出现个人中心/管理区 */
+  body:not(.page-login) #login-card { display: none; }
+  body:not(.page-me) #me-card { display: none; }
+  body:not(.page-admin) #admin-tabs,
+  body:not(.page-admin) #admin-card,
+  body:not(.page-admin) #audit-card,
+  body:not(.page-admin) #events-card { display: none; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 20px;
+  }
+
+  .card.wide { grid-column: 1 / -1; }
+
+  .card h2 {
+    margin: 0 0 14px;
+    font-size: 17px;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  label > span { display: block; margin-bottom: 6px; }
+
+  input, select {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fbfcfe;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+
+  input:focus, select:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px rgba(47, 111, 237, .14);
+    background: #fff;
+  }
+
+  button {
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: var(--brand);
+    color: #fff;
+    cursor: pointer;
+    transition: background .15s, transform .05s;
+  }
+
+  button:hover { background: var(--brand-dark); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+
+  button.ghost {
+    background: #fff;
+    color: var(--brand);
+    border-color: var(--line);
+  }
+
+  button.ghost:hover { background: #f4f7ff; }
+
+  button.link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--brand);
+    font-size: 13px;
+    cursor: pointer;
+    text-align: left;
+    word-break: break-all;
+  }
+
+  button.link:hover { text-decoration: underline; background: none; }
+
+  .actions { display: flex; gap: 10px; margin-top: 4px; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+
+  .admin-tabs { grid-column: 1 / -1; margin-bottom: 0; }
+
+  .tab {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #f7f9fd;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .tab:hover { background: #eef3ff; }
+  .tab.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .tab.active:hover { background: var(--brand-dark); }
+
+  .result {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: #f8fafd;
+  }
+
+  .result.ok { background: var(--ok-bg); border-color: #bfe9d5; }
+  .result.err { background: var(--bad-bg); border-color: #f3c7c7; }
+
+  .result-msg { margin: 0 0 8px; font-weight: 600; }
+  .result.ok .result-msg { color: var(--ok); }
+  .result.err .result-msg { color: var(--bad); }
+
+  .result-trace {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .result-trace code {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink);
+    word-break: break-all;
+  }
+
+  .stats {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .chip {
+    min-width: 84px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fafcff;
+  }
+
+  .chip-label { display: block; color: var(--muted); font-size: 12px; }
+  .chip-value { font-size: 17px; font-variant-numeric: tabular-nums; }
+
+  .filters {
+    display: grid;
+    gap: 10px 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 6px;
+  }
+
+  .filters label { margin: 0; }
+
+  .filters .actions {
+    grid-column: 1 / -1;
+    margin: 2px 0 4px;
+  }
+
+  @media (max-width: 760px) {
+    .filters { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .msg {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f2f6ff;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .msg.err { background: var(--bad-bg); color: var(--bad); }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+
+  thead th {
+    text-align: left;
+    padding: 10px 12px;
+    background: #f7f9fd;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #eef2f8;
+    vertical-align: middle;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: #fafcff; }
+
+  td.num { color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.empty { text-align: center; color: var(--muted); padding: 26px 0; }
+
+  tbody select { width: auto; padding: 5px 8px; font-size: 13px; }
+
+  .section-title {
+    margin: 20px 0 10px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .pager button { padding: 6px 14px; }
+</style>
+</head>
+<body class="page-login">
+  <header>
+    <h1>联合登录系统</h1>
+    <div class="status">
+      <span id="health-dot" class="dot"></span>
+      <span id="health-text">检查数据库…</span>
+    </div>
+    <button id="logout" type="button" class="ghost" hidden>退出登录</button>
+  </header>
+
+  <main>
+    <div class="tabs admin-tabs" id="admin-tabs" hidden>
+      <button type="button" class="tab active" id="tab-users">用户管理</button>
+      <button type="button" class="tab" id="tab-audit">登录审计</button>
+      <button type="button" class="tab" id="tab-events">认证事件</button>
+    </div>
+
+    <!-- 登录 -->
+    <section class="card" id="login-card">
+      <h2>登录 / 注册</h2>
+      <div class="tabs">
+        <button type="button" class="tab active" id="tab-login">登录</button>
+        <button type="button" class="tab" id="tab-register">注册</button>
+      </div>
+      <form id="login-form" autocomplete="on">
+        <label>
+          <span>用户名</span>
+          <input id="username" name="username" autocomplete="username" required>
+        </label>
+        <label>
+          <span>密码</span>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <div class="actions">
+          <button id="login-submit" type="submit">登录</button>
+        </div>
+      </form>
+      <div id="login-result" class="result" hidden></div>
+    </section>
+
+    <!-- 个人中心 -->
+    <section class="card wide" id="me-card" hidden>
+      <h2>个人中心</h2>
+      <p class="hint" id="me-text">普通用户个人中心</p>
+    </section>
+
+    <!-- 用户管理（仅管理员） -->
+    <section class="card wide" id="admin-card" hidden>
+      <h2>用户管理</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>用户名</th>
+              <th>角色</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="user-rows"></tbody>
+        </table>
+      </div>
+      <div id="admin-msg" class="msg" hidden></div>
+
+      <h3 class="section-title">最近的角色变更</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>操作人</th>
+              <th>目标</th>
+              <th>变更</th>
+              <th>trace_id</th>
+            </tr>
+          </thead>
+          <tbody id="role-change-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 审计（仅管理员） -->
+    <section class="card wide" id="audit-card" hidden>
+      <h2>登录审计</h2>
+
+      <div class="stats" id="stats"></div>
+
+      <form id="filter-form" class="filters">
+        <label>
+          <span>用户名</span>
+          <input id="f-username" autocomplete="off">
+        </label>
+        <label>
+          <span>状态</span>
+          <select id="f-status">
+            <option value="">全部</option>
+            <option value="success">成功</option>
+            <option value="failed">失败</option>
+          </select>
+        </label>
+        <label>
+          <span>trace_id</span>
+          <input id="f-trace" class="mono" placeholder="32 位十六进制" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          <span>开始时间</span>
+          <input id="f-start" type="datetime-local">
+        </label>
+        <label>
+          <span>结束时间</span>
+          <input id="f-end" type="datetime-local">
+        </label>
+        <label>
+          <span>每页条数</span>
+          <select id="f-size">
+            <option value="10">10</option>
+            <option value="20" selected>20</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button type="submit">查询</button>
+          <button type="button" class="ghost" id="reset">重置</button>
+        </div>
+      </form>
+
+      <div id="audit-msg" class="msg" hidden></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>用户</th>
+              <th>IP</th>
+              <th>登录时间</th>
+              <th>状态</th>
+              <th>trace_id</th>
+            </tr>
+          </thead>
+          <tbody id="log-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <button id="prev" type="button" class="ghost">上一页</button>
+        <span id="page-info"></span>
+        <button id="next" type="button" class="ghost">下一页</button>
+      </div>
+    </section>
+
+    <!-- 认证事件（仅管理员） -->
+    <section class="card wide" id="events-card" hidden>
+      <h2>认证事件</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>用户</th>
+              <th>动作</th>
+              <th>结果</th>
+              <th>jti</th>
+              <th>trace_id</th>
+            </tr>
+          </thead>
+          <tbody id="event-rows"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button id="event-prev" type="button" class="ghost">上一页</button>
+        <span id="event-page-info"></span>
+        <button id="event-next" type="button" class="ghost">下一页</button>
+      </div>
+    </section>
+  </main>
+
+<script>
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    page: 1,
+    pageSize: 20,
+    total: 0,
+    pages: 1,
+    accessToken: sessionStorage.getItem("access_token") || "",
+    refreshing: null,
+  };
+  const route = location.pathname;
+
+  function applyPage() {
+    document.body.classList.remove("page-login", "page-me", "page-admin");
+    if (route === "/") document.body.classList.add("page-login");
+    else if (route === "/me") document.body.classList.add("page-me");
+
+    $("login-card").hidden = route !== "/";
+    $("me-card").hidden = true;  // 等 /api/auth/me 返回角色后再决定显示
+    $("admin-tabs").hidden = true;
+    $("admin-card").hidden = true;
+    $("audit-card").hidden = true;
+    $("events-card").hidden = true;
+    document.querySelector("main").classList.toggle("login-mode", route === "/");
+  }
+
+  let adminView = "users";
+  const eventState = { page: 1, pages: 1 };
+
+  /* ------------------------------------------------------------------ */
+  /* 工具                                                                */
+  /* ------------------------------------------------------------------ */
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function formatTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString("zh-CN", { hour12: false });
+  }
+
+  function renderLoading(tbody, colSpan, text) {
+    tbody.replaceChildren();
+    const tr = document.createElement("tr");
+    const td = el("td", "empty", text || "加载中…");
+    td.colSpan = colSpan;
+    tr.append(td);
+    tbody.append(tr);
+  }
+
+  function renderEmpty(tbody, colSpan, text) {
+    tbody.replaceChildren();
+    const tr = document.createElement("tr");
+    const td = el("td", "empty", text);
+    td.colSpan = colSpan;
+    tr.append(td);
+    tbody.append(tr);
+  }
+
+  function normalizeLocalTime(value) {
+    // datetime-local 给的是 "YYYY-MM-DDTHH:MM"，后端要完整 datetime，补上秒
+    if (!value) return "";
+    return value.length === 16 ? value + ":00" : value;
+  }
+
+  function setSession(token) {
+    state.accessToken = token || "";
+    if (state.accessToken) sessionStorage.setItem("access_token", state.accessToken);
+    else sessionStorage.removeItem("access_token");
+    $("logout").hidden = !state.accessToken;
+  }
+
+  async function tryRefresh() {
+    if (state.refreshing) return state.refreshing;
+    state.refreshing = (async () => {
+      try {
+        const res = await fetch("/api/auth/refresh", { method: "POST" });
+        if (!res.ok) { setSession(""); return false; }
+        const payload = await res.json();
+        const body = payload && payload.data ? payload.data : payload;
+        setSession(body.access_token || "");
+        return !!body.access_token;
+      } catch (_) {
+        setSession("");
+        return false;
+      } finally {
+        state.refreshing = null;
+      }
+    })();
+    return state.refreshing;
+  }
+
+  async function restoreSession() {
+    const ok = await tryRefresh();
+    if (!ok) setSession("");
+    return ok;
+  }
+
+  function extractErrorMessage(data, status, statusText) {
+    if (data && (data.msg || data.message)) return data.msg || data.message;
+    const detail = data && data.detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((item) => {
+          const where = Array.isArray(item.loc) ? item.loc.slice(1).join(".") : "参数";
+          return where + ": " + item.msg;
+        })
+        .join("；");
+    }
+    if (detail && typeof detail === "object") return JSON.stringify(detail);
+    if (detail) return String(detail);
+    return statusText || "HTTP " + status;
+  }
+
+  async function api(url, options, retry) {
+    const opts = Object.assign({}, options);
+    opts.headers = Object.assign({}, opts.headers || {});
+    if (state.accessToken) opts.headers["Authorization"] = "Bearer " + state.accessToken;
+
+    const res = await fetch(url, opts);
+    const traceId = res.headers.get("X-Trace-ID") || "";
+    const cost = res.headers.get("X-Process-Time") || "";
+
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch (_) { data = null; }
+    }
+
+    // 后端统一响应：{code, msg, data, trace_id}
+    const envelope =
+      data && typeof data === "object" && "code" in data && "msg" in data ? data : null;
+
+    // access token 过期/被撤销：刷新一次再重放原请求（只重试一次）
+    if (res.status === 401 && retry !== false && url !== "/api/auth/login" && url !== "/api/auth/refresh") {
+      const refreshed = await tryRefresh();
+      if (refreshed) return api(url, options, false);
+    }
+
+    if (!res.ok) {
+      const message = (envelope && envelope.msg) || extractErrorMessage(data, res.status, res.statusText);
+      const error = new Error(message);
+      error.status = res.status;
+      error.code = (envelope && envelope.code) || (data && data.code);
+      error.traceId = (envelope && envelope.trace_id) || traceId;
+      error.data = envelope ? envelope.data : data;
+      throw error;
+    }
+
+    if (envelope) {
+      return { data: envelope.data, traceId: envelope.trace_id || traceId, cost: cost };
+    }
+    return { data: data, traceId: traceId, cost: cost };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 健康检查                                                             */
+  /* ------------------------------------------------------------------ */
+  function setHealth(text, ok) {
+    $("health-text").textContent = "数据库：" + text;
+    $("health-dot").className = "dot " + (ok ? "ok" : "bad");
+  }
+
+  async function loadHealth() {
+    try {
+      const result = await api("/healthz");
+      const ok = result.data && result.data.status === "ok";
+      setHealth(ok ? "正常" : "降级", ok);
+    } catch (_) {
+      setHealth("不可用", false);
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 登录                                                                */
+  /* ------------------------------------------------------------------ */
+  function renderLoginResult(ok, message, traceId, showJump = true) {
+    const box = $("login-result");
+    box.hidden = false;
+    box.className = "result " + (ok ? "ok" : "err");
+    box.replaceChildren();
+
+    box.append(el("p", "result-msg", message));
+
+    if (!traceId) return;
+
+    const row = el("div", "result-trace");
+    row.append(el("span", "", "trace_id"));
+    row.append(el("code", "", traceId));
+    box.append(row);
+
+    if (!showJump) return;
+
+    const jump = el("button", "ghost", "查看这次请求的审计记录");
+    jump.type = "button";
+    jump.addEventListener("click", () => {
+      $("f-trace").value = traceId;
+      loadLogs(1);
+      $("audit-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    box.append(jump);
+  }
+
+  /* 登录 / 注册 模式切换 */
+  let authMode = "login";
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("tab-login").classList.toggle("active", mode === "login");
+    $("tab-register").classList.toggle("active", mode === "register");
+    $("login-submit").textContent = mode === "register" ? "注册" : "登录";
+    $("password").setAttribute(
+      "autocomplete",
+      mode === "register" ? "new-password" : "current-password"
+    );
+    $("login-result").hidden = true;
+  }
+
+  $("tab-login").addEventListener("click", function () { setAuthMode("login"); });
+  $("tab-register").addEventListener("click", function () { setAuthMode("register"); });
+
+  $("login-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = $("login-submit");
+    const isRegister = authMode === "register";
+    const body = {
+      username: $("username").value.trim(),
+      password: $("password").value,
+    };
+
+    if (isRegister && body.password.length < 8) {
+      renderLoginResult(false, "注册失败：密码至少 8 位，且需包含字母和数字", "", false);
+      return;
+    }
+
+    submit.disabled = true;
+    try {
+      if (isRegister) {
+        const result = await api("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = result.data || {};
+        setAuthMode("login");
+        $("username").value = data.username || body.username;
+        $("password").value = "";
+        renderLoginResult(
+          true,
+          "注册成功：" + data.username + "，请登录",
+          data.trace_id || result.traceId,
+          false
+        );
+      } else {
+        const result = await api("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = result.data || {};
+        setSession(data.access_token);
+        // 登录后统一进入个人中心：管理员在 /me 看到管理 tabs
+        location.href = "/me";
+      }
+    } catch (error) {
+      renderLoginResult(
+        false,
+        (isRegister ? "注册失败：" : "登录失败：") + error.message +
+          "（HTTP " + (error.status || "网络错误") + "）",
+        error.traceId
+      );
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  $("logout").addEventListener("click", async () => {
+    try {
+      await api("/api/auth/logout", { method: "POST" }, false);
+    } catch (_) {
+      // 后端把 token 拉黑失败也不影响本地退出
+    }
+    setSession("");
+    location.href = "/";
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 用户管理（仅管理员）                                                 */
+  /* ------------------------------------------------------------------ */
+  function showAdminMessage(text, isError) {
+    const box = $("admin-msg");
+    box.hidden = !text;
+    box.className = "msg" + (isError ? " err" : "");
+    box.textContent = text;
+  }
+
+  async function loadUsers() {
+    const tbody = $("user-rows");
+    renderLoading(tbody, 4);
+    try {
+      const { data } = await api("/api/admin/users");
+      if (!data.length) {
+        renderEmpty(tbody, 4, "暂无用户");
+        return;
+      }
+      tbody.replaceChildren();
+      data.forEach(function (user) {
+        const tr = document.createElement("tr");
+        tr.append(el("td", "num", "#" + user.id));
+        tr.append(el("td", "", user.username));
+
+        const roleTd = el("td");
+        const select = document.createElement("select");
+        ["user", "admin"].forEach(function (role) {
+          const option = document.createElement("option");
+          option.value = role;
+          option.textContent = role;
+          if (role === user.role) option.selected = true;
+          select.append(option);
+        });
+        roleTd.append(select);
+        tr.append(roleTd);
+
+        const actionTd = el("td");
+        const save = el("button", "ghost", "保存");
+        save.type = "button";
+        save.addEventListener("click", async function () {
+          save.disabled = true;
+          try {
+            await api("/api/admin/users/" + user.id + "/role", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ role: select.value }),
+            });
+            showAdminMessage("已把 " + user.username + " 设为 " + select.value);
+            loadRoleChanges();
+          } catch (error) {
+            showAdminMessage("修改失败：" + error.message, true);
+          } finally {
+            save.disabled = false;
+          }
+        });
+        actionTd.append(save);
+        tr.append(actionTd);
+
+        tbody.append(tr);
+      });
+    } catch (error) {
+      if (error.status === 403) { location.replace("/me"); return; }
+      showAdminMessage("加载用户失败：" + error.message, true);
+    }
+  }
+
+  async function loadRoleChanges() {
+    const tbody = $("role-change-rows");
+    renderLoading(tbody, 5);
+    try {
+      const { data } = await api("/api/admin/role-changes");
+      if (!data.length) {
+        renderEmpty(tbody, 5, "暂无角色变更");
+        return;
+      }
+      tbody.replaceChildren();
+      data.forEach(function (row) {
+        const tr = document.createElement("tr");
+        tr.append(el("td", "", formatTime(row.created_at)));
+        tr.append(el("td", "", row.operator_username || "—"));
+        tr.append(el("td", "", row.target_username || "—"));
+        tr.append(el("td", "", row.old_role + " → " + row.new_role));
+        tr.append(el("td", "mono", row.trace_id));
+        tbody.append(tr);
+      });
+    } catch (error) {
+      if (error.status === 403) { location.replace("/me"); return; }
+      showAdminMessage("加载角色变更失败：" + error.message, true);
+    }
+  }
+
+  function switchAdminView(view) {
+    adminView = view;
+    $("admin-card").hidden = view !== "users";
+    $("audit-card").hidden = view !== "audit";
+    $("events-card").hidden = view !== "events";
+    $("tab-users").classList.toggle("active", view === "users");
+    $("tab-audit").classList.toggle("active", view === "audit");
+    $("tab-events").classList.toggle("active", view === "events");
+    if (view === "users") {
+      loadUsers();
+      loadRoleChanges();
+    } else if (view === "audit") {
+      loadStats();
+      loadLogs(1);
+    } else {
+      loadEvents(1);
+    }
+  }
+
+  async function loadEvents(page) {
+    eventState.page = Math.max(1, Number(page) || 1);
+    const tbody = $("event-rows");
+    renderLoading(tbody, 6);
+    try {
+      const { data } = await api(
+        "/api/audit/events?page=" + eventState.page + "&page_size=10"
+      );
+      eventState.pages = Math.max(1, Math.ceil(data.total / data.page_size));
+      if (data.total > 0 && eventState.page > eventState.pages) {
+        return loadEvents(eventState.pages);
+      }
+      if (!data.items.length) {
+        renderEmpty(tbody, 6, "暂无认证事件");
+      } else {
+        tbody.replaceChildren();
+        data.items.forEach(function (row) {
+          const tr = document.createElement("tr");
+          tr.append(el("td", "", formatTime(row.created_at)));
+          tr.append(el("td", "", row.username || "—"));
+          tr.append(el("td", "", row.action));
+          const statusTd = el("td");
+          statusTd.append(
+            el(
+              "span",
+              "badge " + (row.status === "success" ? "ok" : "bad"),
+              row.status === "success" ? "成功" : "失败"
+            )
+          );
+          tr.append(statusTd);
+          tr.append(el("td", "mono", row.jti || "—"));
+          tr.append(el("td", "mono", row.trace_id));
+          tbody.append(tr);
+        });
+      }
+      $("event-page-info").textContent =
+        "第 " + data.page + " / " + eventState.pages + " 页 · 共 " + data.total + " 条";
+      $("event-prev").disabled = data.page <= 1;
+      $("event-next").disabled = data.page >= eventState.pages;
+    } catch (error) {
+      renderEmpty(tbody, 6, "加载失败：" + error.message);
+    }
+  }
+
+  $("tab-users").addEventListener("click", function () { switchAdminView("users"); });
+  $("tab-audit").addEventListener("click", function () { switchAdminView("audit"); });
+  $("tab-events").addEventListener("click", function () { switchAdminView("events"); });
+  $("event-prev").addEventListener("click", function () { loadEvents(eventState.page - 1); });
+  $("event-next").addEventListener("click", function () { loadEvents(eventState.page + 1); });
+
+  /* ------------------------------------------------------------------ */
+  /* 审计统计                                                             */
+  /* ------------------------------------------------------------------ */
+  async function loadStats() {
+    $("stats").textContent = "加载中…";
+    try {
+      const { data } = await api("/api/audit/stats/summary");
+      const chips = [
+        ["总登录", data.total],
+        ["成功", data.success],
+        ["失败", data.failed],
+        ["成功率", (data.success_rate * 100).toFixed(1) + "%"],
+        ["用户数", data.unique_users],
+        ["IP 数", data.unique_ips],
+      ];
+      const box = $("stats");
+      box.replaceChildren();
+      chips.forEach(function (pair) {
+        const chip = el("div", "chip");
+        chip.append(el("span", "chip-label", pair[0]));
+        chip.append(el("strong", "chip-value", String(pair[1])));
+        box.append(chip);
+      });
+    } catch (error) {
+      $("stats").replaceChildren();
+      if (error.status === 401) showAuditMessage("请先登录后查看审计数据");
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 审计日志列表                                                         */
+  /* ------------------------------------------------------------------ */
+  function renderRows(items) {
+    const tbody = $("log-rows");
+    tbody.replaceChildren();
+
+    if (!items || items.length === 0) {
+      const tr = document.createElement("tr");
+      const td = el("td", "empty", "没有符合条件的登录记录");
+      td.colSpan = 6;
+      tr.append(td);
+      tbody.append(tr);
+      return;
+    }
+
+    items.forEach(function (item) {
+      const tr = document.createElement("tr");
+
+      tr.append(el("td", "num", "#" + item.id));
+      tr.append(el("td", "", item.username || "—"));
+      tr.append(el("td", "mono", item.ip_address));
+      tr.append(el("td", "", formatTime(item.login_time)));
+
+      const statusTd = el("td");
+      const badge = el(
+        "span",
+        "badge " + (item.status === "success" ? "ok" : "bad"),
+        item.status === "success" ? "成功" : item.status === "failed" ? "失败" : item.status
+      );
+      statusTd.append(badge);
+      tr.append(statusTd);
+
+      const traceTd = el("td");
+      const traceButton = el("button", "link mono", item.trace_id);
+      traceButton.type = "button";
+      traceButton.title = "按这个 trace_id 查询";
+      traceButton.addEventListener("click", function () {
+        $("f-trace").value = item.trace_id;
+        loadLogs(1);
+      });
+      traceTd.append(traceButton);
+      tr.append(traceTd);
+
+      tbody.append(tr);
+    });
+  }
+
+  function showAuditMessage(text, isError) {
+    const box = $("audit-msg");
+    box.hidden = !text;
+    box.className = "msg" + (isError ? " err" : "");
+    box.textContent = text;
+  }
+
+  async function loadLogs(page) {
+    state.pageSize = Number($("f-size").value) || 20;
+    state.page = Math.max(1, Number(page) || 1);
+
+    const params = new URLSearchParams();
+    params.set("page", String(state.page));
+    params.set("page_size", String(state.pageSize));
+
+    const filters = {
+      username: $("f-username").value.trim(),
+      status: $("f-status").value,
+      trace_id: $("f-trace").value.trim(),
+      start_time: normalizeLocalTime($("f-start").value),
+      end_time: normalizeLocalTime($("f-end").value),
+    };
+    Object.keys(filters).forEach(function (key) {
+      if (filters[key]) params.set(key, filters[key]);
+    });
+
+    renderLoading($("log-rows"), 6);
+    try {
+      const { data } = await api("/api/audit/logs?" + params.toString());
+      state.total = data.total;
+      state.pages = Math.max(1, Math.ceil(data.total / data.page_size));
+
+      // 筛选后总页数变少，当前页越界，回到最后一页
+      if (data.total > 0 && state.page > state.pages) {
+        return loadLogs(state.pages);
+      }
+
+      renderRows(data.items);
+      $("page-info").textContent = "第 " + data.page + " / " + state.pages + " 页 · 共 " + data.total + " 条";
+      $("prev").disabled = data.page <= 1;
+      $("next").disabled = data.page >= state.pages;
+      showAuditMessage("");
+    } catch (error) {
+      renderRows([]);
+      $("page-info").textContent = "";
+      if (error.status === 401) {
+        showAuditMessage("请先登录后查看审计日志");
+      } else {
+        showAuditMessage("查询失败（HTTP " + (error.status || "网络错误") + "）：" + error.message, true);
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 事件绑定                                                             */
+  /* ------------------------------------------------------------------ */
+  $("filter-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    loadLogs(1);
+  });
+
+  $("reset").addEventListener("click", function () {
+    $("filter-form").reset();
+    $("f-size").value = "20";
+    loadLogs(1);
+  });
+
+  $("f-size").addEventListener("change", function () { loadLogs(1); });
+  $("prev").addEventListener("click", function () { loadLogs(state.page - 1); });
+  $("next").addEventListener("click", function () { loadLogs(state.page + 1); });
+
+  /* ------------------------------------------------------------------ */
+  /* 初始化                                                               */
+  /* ------------------------------------------------------------------ */
+  applyPage();
+  loadHealth();
+  (async () => {
+    const ok = await restoreSession();
+    if (route === "/") {
+      if (ok) location.replace("/me");
+      return;
+    }
+    if (route !== "/me") return;
+    if (!ok) { location.replace("/"); return; }
+    try {
+      const me = await api("/api/auth/me");
+      if (me.data.role === "admin") {
+        // 管理员的个人中心：三个管理 tab
+        document.body.classList.remove("page-me");
+        document.body.classList.add("page-admin");
+        document.querySelector("main").classList.remove("user-mode");
+        $("me-card").hidden = true;
+        $("admin-tabs").hidden = false;
+        switchAdminView("users");
+      } else {
+        // 普通用户：只有一句话，并让卡片居中
+        document.body.classList.add("page-me");
+        document.querySelector("main").classList.add("user-mode");
+        $("me-card").hidden = false;
+        $("me-text").textContent = "普通用户个人中心";
+      }
+    } catch (_) {
+      location.replace("/");
+    }
+  })();
+</script>
+</body>
+</html>
